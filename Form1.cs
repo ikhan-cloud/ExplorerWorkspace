@@ -105,23 +105,35 @@ public partial class Form1 : Form
 
     private static Panel BuildLeftToolbar()
     {
-        var font = new Font("Segoe UI", 11F);
-        var btnBack = new Button { Text = "\u25C0", Width = 28, Height = 26, Font = font, FlatStyle = FlatStyle.Flat, Enabled = false, TabStop = false };
-        var btnForward = new Button { Text = "\u25B6", Width = 28, Height = 26, Font = font, FlatStyle = FlatStyle.Flat, Enabled = false, TabStop = false };
-        var btnUp = new Button { Text = "\u25B2", Width = 28, Height = 26, Font = font, FlatStyle = FlatStyle.Flat, Enabled = false, TabStop = false };
-        var btnRefresh = new Button { Text = "\u21BB", Width = 28, Height = 26, Font = font, FlatStyle = FlatStyle.Flat, Enabled = false, TabStop = false };
+        var font = new Font("Segoe UI", 9F);
+        Button MakeBtn(string text) => new()
+        {
+            Text = text,
+            AutoSize = true,
+            Height = 24,
+            Font = font,
+            BackColor = Color.White,
+            ForeColor = Color.Black,
+            FlatStyle = FlatStyle.Standard,
+            Enabled = true,
+            TabStop = false,
+            Margin = new Padding(1),
+        };
+        var btnBack = MakeBtn("Back");
+        var btnForward = MakeBtn("Forward");
+        var btnUp = MakeBtn("Up");
+        var btnRefresh = MakeBtn("Refresh");
 
         var flow = new FlowLayoutPanel
         {
-            Dock = DockStyle.Left,
-            Width = 120,
+            Dock = DockStyle.Fill,
             Height = 28,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = false,
         };
         flow.Controls.AddRange(new Control[] { btnBack, btnForward, btnUp, btnRefresh });
 
-        return new Panel { Height = 28, Dock = DockStyle.Top, Controls = { flow } };
+        return new Panel { Height = 28, Dock = DockStyle.Top, BackColor = Color.LightBlue, Controls = { flow } };
     }
 
     // ── Layout ──
