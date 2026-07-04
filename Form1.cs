@@ -53,47 +53,7 @@ public partial class Form1 : Form
                 BackColor = InactiveBorder,
             };
 
-            _navBars[i] = new Panel
-            {
-                Dock = DockStyle.Top,
-                Height = 28,
-                BackColor = NavBarBack,
-            };
-            var flow = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                FlowDirection = FlowDirection.LeftToRight,
-                Padding = new Padding(2, 2, 0, 2),
-            };
-
-            _navBtnBack[i] = new Button { Text = "\u25C0", Width = 26, Height = 22, FlatStyle = FlatStyle.Flat };
-            _navBtnForward[i] = new Button { Text = "\u25B6", Width = 26, Height = 22, FlatStyle = FlatStyle.Flat };
-            _navBtnUp[i] = new Button { Text = "\u2191", Width = 26, Height = 22, FlatStyle = FlatStyle.Flat };
-            _navBtnRefresh[i] = new Button { Text = "\u21BB", Width = 26, Height = 22, FlatStyle = FlatStyle.Flat };
-            _navLabels[i] = new Label
-            {
-                AutoSize = true,
-                TextAlign = ContentAlignment.MiddleLeft,
-                Padding = new Padding(4, 0, 0, 0),
-                Text = "",
-            };
-
-            flow.Controls.AddRange(new Control[] { _navBtnBack[i], _navBtnForward[i], _navBtnUp[i], _navBtnRefresh[i], _navLabels[i] });
-            _navBars[i].Controls.Add(flow);
-
-            var tlp = new TableLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                ColumnCount = 1,
-                RowCount = 2,
-                GrowStyle = TableLayoutPanelGrowStyle.FixedSize,
-            };
-            tlp.RowStyles.Clear();
-            tlp.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
-            tlp.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            tlp.Controls.Add(_navBars[i], 0, 0);
-            tlp.Controls.Add(_panes[i], 0, 1);
-            _wrapperPanels[i].Controls.Add(tlp);
+            _wrapperPanels[i].Controls.Add(_panes[i]);
 
             _panes[i].Browser.PaneVisibility.Preview = Vanara.Windows.Forms.PaneVisibilityState.Hide;
 
@@ -102,20 +62,10 @@ public partial class Form1 : Form
             _panes[i].MouseDown += (_, _) => SetActivePane(idx);
             _panes[i].FolderNavigated += _ => UpdatePaneNavState(idx);
             TrackPaneFocus(_panes[i], idx);
-            TrackNavFocus(i, idx);
         }
 
-        for (var i = 0; i < 4; i++)
-        {
-            var idx = i;
-            _navBtnBack[i].Click += (_, _) => DoPaneBack(idx);
-            _navBtnForward[i].Click += (_, _) => DoPaneForward(idx);
-            _navBtnUp[i].Click += (_, _) => DoPaneUp(idx);
-            _navBtnRefresh[i].Click += (_, _) => DoPaneRefresh(idx);
-        }
-
-        // ── Ribbon (simplified) ──
-        var ribbon = new ToolStrip { AutoSize = false, Height = 30 };
+        // ── Ribbon (taller, bigger font) ──
+        var ribbon = new ToolStrip { AutoSize = false, Height = 60, Font = new Font("Segoe UI", 12F) };
 
         var fileBtn = new ToolStripDropDownButton("File");
         fileBtn.DropDownItems.Add("Exit", null, (_, _) => Close());
@@ -124,23 +74,27 @@ public partial class Form1 : Form
         var wsLabel = new ToolStripLabel("  Workspace:");
         ribbon.Items.Add(wsLabel);
 
-        _wsCombo = new ToolStripComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 200 };
+        _wsCombo = new ToolStripComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 220, Font = new Font("Segoe UI", 11F) };
         _wsCombo.SelectedIndexChanged += (_, _) => LoadProfile();
         ribbon.Items.Add(_wsCombo);
 
         ribbon.Items.Add(new ToolStripSeparator());
 
-        var btn2 = new ToolStripButton("2 Pane");
+        var btn2 = new ToolStripButton("2 Pane") { Font = new Font("Segoe UI", 11F), Padding = new Padding(8, 4, 8, 4) };
         btn2.Click += (_, _) => SetPaneCount(2);
         ribbon.Items.Add(btn2);
 
-        var btn4 = new ToolStripButton("4 Pane");
+        var btn4 = new ToolStripButton("4 Pane") { Font = new Font("Segoe UI", 11F), Padding = new Padding(8, 4, 8, 4) };
         btn4.Click += (_, _) => SetPaneCount(4);
         ribbon.Items.Add(btn4);
 
-        // ── Address Bar (added first so Ribbon gets Y=0) ──
-        var addressBar = new ToolStrip { AutoSize = false, Height = 26 };
-        _addressLabel = new ToolStripLabel("  \uD83D\uDCC1 ");
+        // ── Spacer (blank gap before content) ──
+        var spacer = new Panel { Height = 30, Dock = DockStyle.Top, BackColor = SystemColors.Control };
+        Controls.Add(spacer);
+
+        // ── Address Bar (taller) ──
+        var addressBar = new ToolStrip { AutoSize = false, Height = 50, Font = new Font("Segoe UI", 11F) };
+        _addressLabel = new ToolStripLabel("  \uD83D\uDCC1  ");
         addressBar.Items.Add(_addressLabel);
         Controls.Add(addressBar);
 
@@ -170,7 +124,6 @@ public partial class Form1 : Form
                 RestoreSplitterPositions();
                 _activePaneIndex = 0;
                 SetActivePane(0);
-                DumpLayout();
             });
         };
 
@@ -206,12 +159,6 @@ public partial class Form1 : Form
             c.Enter += (_, _) => SetActivePane(index);
             c.MouseDown += (_, _) => SetActivePane(index);
         }
-    }
-
-    private void TrackNavFocus(int paneIdx, int activeIdx)
-    {
-        foreach (Control c in GetAllControls(_navBars[paneIdx]))
-            c.MouseDown += (_, _) => SetActivePane(activeIdx);
     }
 
     private static IEnumerable<Control> GetAllControls(Control parent)
@@ -268,16 +215,6 @@ public partial class Form1 : Form
 
     private void UpdatePaneNavState(int idx)
     {
-        if (!_panes[idx].Visible) return;
-        try { _navBtnBack[idx].Enabled = _panes[idx].Browser.History.CanNavigateBackward; }
-        catch { _navBtnBack[idx].Enabled = false; }
-        try { _navBtnForward[idx].Enabled = _panes[idx].Browser.History.CanNavigateForward; }
-        catch { _navBtnForward[idx].Enabled = false; }
-        var path = _panes[idx].CurrentPath;
-        _navBtnUp[idx].Enabled = !string.IsNullOrEmpty(path) && Directory.GetParent(path) != null;
-        _navBtnRefresh[idx].Enabled = !string.IsNullOrEmpty(path);
-        _navLabels[idx].Text = path;
-
         if (idx == _activePaneIndex)
             UpdateAddressBar();
     }
@@ -287,72 +224,6 @@ public partial class Form1 : Form
         var path = _panes[_activePaneIndex].CurrentPath;
         _addressLabel.Text = string.IsNullOrEmpty(path) ? "  \uD83D\uDCC1 " : $"  \uD83D\uDCC1  {path}";
     }
-
-    // ── Layout diagnostics ──
-
-    private void DumpLayout()
-    {
-        var formH = ClientSize.Height;
-        var formW = ClientSize.Width;
-        var lines = new List<string>
-        {
-            "=== LAYOUT DIAGNOSTIC (all coords relative to Form1 client) ===",
-            $"Form1  T=0 L=0 W={formW} H={formH} B={formH}",
-        };
-        foreach (Control c in Controls)
-        {
-            if (c is ToolStrip ribbon && ribbon.Items.Count > 0 && ribbon.Items[0].Text == "File")
-                lines.Add($"Ribbon  pt=({c.Left},{c.Top}) sz=({c.Width}x{c.Height}) B={c.Bottom} Dock={c.Dock}");
-            else if (c is ToolStrip addr)
-                lines.Add($"AddrBar pt=({c.Left},{c.Top}) sz=({c.Width}x{c.Height}) B={c.Bottom} Dock={c.Dock}");
-            else if (c == _splitV)
-                lines.Add($"_splitV pt=({c.Left},{c.Top}) sz=({c.Width}x{c.Height}) B={c.Bottom} Dock={c.Dock}");
-        }
-
-        var r = Controls.OfType<ToolStrip>().FirstOrDefault(ts => ts.Items.Count > 0 && ts.Items[0].Text == "File");
-        var a = Controls.OfType<ToolStrip>().FirstOrDefault(ts => ts.Items.Count > 0 && ts.Items[0] is ToolStripLabel && ts != r);
-
-        lines.Add("");
-        lines.Add("=== Stacking Order (Y-axis) ===");
-        lines.Add($"  Y=0      Form1 top edge");
-        lines.Add($"  Y={a?.Bottom ?? -1}     AddrBar.Bottom  (H={a?.Height ?? -1})");
-        lines.Add($"  Y={r?.Bottom ?? -1}     Ribbon.Bottom   (H={r?.Height ?? -1})");
-        lines.Add($"  Y={_splitV?.Top ?? -1}     _splitV.Top");
-
-        if (_splitV != null && a != null)
-            lines.Add($"  Gap check: _splitV.Top({_splitV.Top}) - AddrBar.Bottom({a.Bottom}) = {_splitV.Top - a.Bottom}px (expected 0)");
-        if (_splitV != null && r != null)
-            lines.Add($"  Gap check: _splitV.Top({_splitV.Top}) - Ribbon.Bottom({r.Bottom}) = {_splitV.Top - r.Bottom}px (expected 0)");
-
-        lines.Add("");
-        lines.Add("=== Wrapper / inner Panel children (parent-relative coords) ===");
-        for (var i = 0; i < 4; i++)
-        {
-            if (!_panes[i].Visible) continue;
-            var w = _wrapperPanels[i];
-            var wr = w.DisplayRectangle;
-            var tlp = w.Controls.Count > 0 ? w.Controls[0] as TableLayoutPanel : null;
-            lines.Add($"  wrapper[{i}]  pt=({w.Left},{w.Top}) sz=({w.Width}x{w.Height}) B={w.Bottom} " +
-                       $"DisplayRect=({wr.X},{wr.Y},{wr.Width}x{wr.Height}) Pad={w.Padding.All}");
-            if (tlp != null)
-            {
-                var tr = tlp.DisplayRectangle;
-                lines.Add($"    tlp[{i}]      pt=({tlp.Left},{tlp.Top}) sz=({tlp.Width}x{tlp.Height}) B={tlp.Bottom} " +
-                           $"DisplayRect=({tr.X},{tr.Y},{tr.Width}x{tr.Height}) Cols={tlp.ColumnCount} Rows={tlp.RowCount}");
-            }
-            lines.Add($"      navBar[{i}]    pt=({_navBars[i].Left},{_navBars[i].Top}) sz=({_navBars[i].Width}x{_navBars[i].Height}) " +
-                       $"B={_navBars[i].Bottom} H={_navBars[i].Height} Dock={_navBars[i].Dock}");
-            lines.Add($"      pane[{i}]      pt=({_panes[i].Left},{_panes[i].Top}) sz=({_panes[i].Width}x{_panes[i].Height}) " +
-                       $"B={_panes[i].Bottom} H={_panes[i].Height} Dock={_panes[i].Dock}");
-            var pass = _panes[i].Top >= _navBars[i].Bottom;
-            lines.Add($"      CHECK: pane.Top({_panes[i].Top}) >= navBar.Bottom({_navBars[i].Bottom}) ? {(pass ? "PASS" : "FAIL")}");
-        }
-
-        var dumpPath = Path.Combine(Path.GetTempPath(), "explorer_layout_dump.txt");
-        File.WriteAllText(dumpPath, string.Join("\r\n", lines));
-        Debug.WriteLine($"Layout dump written to {dumpPath}");
-    }
-
     // ── Layout ──
 
     private void RebuildLayout()
