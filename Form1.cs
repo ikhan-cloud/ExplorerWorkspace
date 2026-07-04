@@ -9,6 +9,7 @@ namespace ExplorerWorkspace;
 public partial class Form1 : Form
 {
     private readonly PaneControl[] _panes = new PaneControl[4];
+    private readonly Panel _wrapper0 = new() { Dock = DockStyle.Fill };
     private SplitContainer? _splitV;
     private SplitContainer? _splitH1;
     private SplitContainer? _splitH2;
@@ -59,6 +60,11 @@ public partial class Form1 : Form
             _panes[i].Visible = i < 2;
         }
 
+        // ── Left pane toolbar wrapper ──
+        _panes[0].Dock = DockStyle.Fill;
+        _wrapper0.Controls.Add(BuildLeftToolbar());
+        _wrapper0.Controls.Add(_panes[0]);
+
         // Create initial layout (safe — no SplitterDistance or PanelMinSize)
         RebuildLayout();
         _afterInit = true;
@@ -95,6 +101,29 @@ public partial class Form1 : Form
         };
     }
 
+    // ── Left pane toolbar ──
+
+    private static Panel BuildLeftToolbar()
+    {
+        var font = new Font("Segoe UI", 11F);
+        var btnBack = new Button { Text = "\u25C0", Width = 28, Height = 26, Font = font, FlatStyle = FlatStyle.Flat, Enabled = false, TabStop = false };
+        var btnForward = new Button { Text = "\u25B6", Width = 28, Height = 26, Font = font, FlatStyle = FlatStyle.Flat, Enabled = false, TabStop = false };
+        var btnUp = new Button { Text = "\u25B2", Width = 28, Height = 26, Font = font, FlatStyle = FlatStyle.Flat, Enabled = false, TabStop = false };
+        var btnRefresh = new Button { Text = "\u21BB", Width = 28, Height = 26, Font = font, FlatStyle = FlatStyle.Flat, Enabled = false, TabStop = false };
+
+        var flow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Left,
+            Width = 120,
+            Height = 28,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+        };
+        flow.Controls.AddRange(new Control[] { btnBack, btnForward, btnUp, btnRefresh });
+
+        return new Panel { Height = 28, Dock = DockStyle.Top, Controls = { flow } };
+    }
+
     // ── Layout ──
 
     private void RebuildLayout()
@@ -129,7 +158,7 @@ public partial class Form1 : Form
         {
             _splitV = new SplitContainer { Dock = DockStyle.Fill, SplitterWidth = 5 };
             _splitV.SplitterMoved += (_, _) => _profiles.SplitterV = _splitV.SplitterDistance;
-            _splitV.Panel1.Controls.Add(_panes[0]);
+            _splitV.Panel1.Controls.Add(_wrapper0);
             _splitV.Panel2.Controls.Add(_panes[1]);
             Controls.Add(_splitV);
             _splitV.BringToFront();
@@ -142,7 +171,7 @@ public partial class Form1 : Form
 
             _splitH1 = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 5 };
             _splitH1.SplitterMoved += (_, _) => _profiles.SplitterH1 = _splitH1.SplitterDistance;
-            _splitH1.Panel1.Controls.Add(_panes[0]);
+            _splitH1.Panel1.Controls.Add(_wrapper0);
             _splitH1.Panel2.Controls.Add(_panes[2]);
 
             _splitH2 = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 5 };
@@ -161,7 +190,8 @@ public partial class Form1 : Form
     private void SetPaneCount(int count)
     {
         _paneCount = count;
-        for (var i = 0; i < 4; i++)
+        _wrapper0.Visible = count > 0;
+        for (var i = 1; i < 4; i++)
             _panes[i].Visible = i < count;
         RebuildLayout();
     }
