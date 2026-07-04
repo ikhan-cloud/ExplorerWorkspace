@@ -8,6 +8,10 @@ public class PaneControl : UserControl
     public ExplorerBrowser Browser { get; private set; }
     private readonly TreeView _treeView;
     private readonly SplitContainer _split;
+    private readonly Button _btnBack, _btnForward, _btnUp, _btnHome, _btnRefresh;
+    private readonly FlowLayoutPanel _breadcrumb;
+    private readonly TextBox _addressEdit;
+    private readonly TextBox _searchBox;
     private ShellItem? _currentItem;
     private bool _suppressTreeSelect;
 
@@ -15,6 +19,77 @@ public class PaneControl : UserControl
 
     public PaneControl()
     {
+        _btnBack = new Button { Text = "\u25C0", Width = 26, Height = 26, FlatStyle = FlatStyle.Flat, TabStop = false };
+        _btnForward = new Button { Text = "\u25B6", Width = 26, Height = 26, FlatStyle = FlatStyle.Flat, TabStop = false };
+        _btnUp = new Button { Text = "\u25B2", Width = 26, Height = 26, FlatStyle = FlatStyle.Flat, TabStop = false };
+        _btnHome = new Button { Text = "\u2302", Width = 26, Height = 26, FlatStyle = FlatStyle.Flat, TabStop = false };
+        _btnRefresh = new Button { Text = "\u21BB", Width = 26, Height = 26, FlatStyle = FlatStyle.Flat, TabStop = false };
+        _btnBack.Enabled = false;
+        _btnForward.Enabled = false;
+
+        _btnBack.Click += (_, _) => { Browser.NavigateBack(); UpdateNavButtons(); };
+        _btnForward.Click += (_, _) => { Browser.NavigateForward(); UpdateNavButtons(); };
+        _btnUp.Click += (_, _) => NavigateUp();
+        _btnHome.Click += (_, _) => NavigateHome();
+        _btnRefresh.Click += (_, _) => RefreshBrowser();
+
+        var navFlow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Left,
+            Width = 135,
+            Height = 30,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+        };
+        navFlow.Controls.AddRange(new Control[] { _btnBack, _btnForward, _btnUp, _btnHome, _btnRefresh });
+
+        _searchBox = new TextBox
+        {
+            Width = 160,
+            Dock = DockStyle.Right,
+            Font = new Font("Segoe UI", 9F),
+        };
+        _searchBox.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter) PerformSearch();
+        };
+
+        _addressEdit = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Visible = false,
+            Font = new Font("Segoe UI", 9F),
+        };
+        _addressEdit.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                var path = _addressEdit.Text.Trim();
+                if (Directory.Exists(path))
+                    NavigateTo(new ShellItem(path));
+                ShowBreadcrumb();
+                e.SuppressKeyPress = true;
+            }
+            else if (e.KeyCode == Keys.Escape)
+            {
+                ShowBreadcrumb();
+                e.SuppressKeyPress = true;
+            }
+        };
+        _addressEdit.LostFocus += (_, _) => ShowBreadcrumb();
+
+        _breadcrumb = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            Padding = new Padding(4, 2, 4, 0),
+        };
+        _breadcrumb.Click += (_, _) => ShowAddressEdit();
+
+        var header = new Panel { Height = 30, Dock = DockStyle.Top };
+        header.Controls.AddRange(new Control[] { _searchBox, _addressEdit, _breadcrumb, navFlow });
+
         _split = new SplitContainer
         {
             Dock = DockStyle.Fill,
@@ -42,16 +117,18 @@ public class PaneControl : UserControl
                            ExplorerBrowserContentSectionOptions.NoBrowserViewState,
         };
         Browser.PaneVisibility.Navigation = PaneVisibilityState.Hide;
+        Browser.ViewMode = ExplorerBrowserViewMode.Details;
         Browser.Navigated += BrowserNavigated;
+        Browser.NavigationFailed += (_, e) => System.Diagnostics.Debug.WriteLine($"Nav failed: {e?.FailedLocation?.ParsingName}");
         _split.Panel2.Controls.Add(Browser);
 
-        Controls.Add(_split);
+        Controls.AddRange(new Control[] { _split, header });
 
         PopulateTree();
 
         HandleCreated += (_, _) =>
         {
-            var path = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+            var path = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
             var item = new ShellItem(path);
             NavigateTo(item);
         };
@@ -62,6 +139,8 @@ public class PaneControl : UserControl
         if (item == null) return;
         _currentItem = item;
         Browser.Navigate(item);
+        UpdateBreadcrumb(item);
+        UpdateNavButtons();
         SelectTreeItem(item);
         if (item.ParsingName is not null)
             FolderNavigated?.Invoke(item.ParsingName);
@@ -73,17 +152,113 @@ public class PaneControl : UserControl
             NavigateTo(new ShellItem(path));
     }
 
+    private void NavigateUp()
+    {
+        if (_currentItem == null) return;
+        try
+        {
+            var parent = _currentItem.Parent;
+            if (parent != null) NavigateTo(parent);
+        }
+        catch { }
+    }
+
+    private void NavigateHome()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        NavigateTo(new ShellItem(home));
+    }
+
+    private void RefreshBrowser()
+    {
+        if (_currentItem == null) return;
+        var path = _currentItem.ParsingName;
+        if (string.IsNullOrEmpty(path)) return;
+        Browser.AlwaysNavigate = true;
+        Browser.Navigate(new ShellItem(path));
+        Browser.AlwaysNavigate = false;
+    }
+
+    private void PerformSearch()
+    {
+        var query = _searchBox.Text.Trim();
+        if (string.IsNullOrEmpty(query) || _currentItem == null) return;
+        var path = _currentItem.ParsingName;
+        if (string.IsNullOrEmpty(path)) return;
+        Browser.AlwaysNavigate = true;
+        Browser.Navigate(new ShellItem(path));
+        Browser.AlwaysNavigate = false;
+    }
+
+    private void UpdateNavButtons()
+    {
+        _btnBack.Enabled = Browser.History.CanNavigateBackward;
+        _btnForward.Enabled = Browser.History.CanNavigateForward;
+    }
+
+    private void UpdateBreadcrumb(ShellItem item)
+    {
+        _breadcrumb.Controls.Clear();
+        var segments = new List<ShellItem>();
+        var cur = item;
+        while (cur != null)
+        {
+            segments.Insert(0, cur);
+            try { cur = cur.Parent; } catch { break; }
+        }
+        foreach (var seg in segments)
+        {
+            if (_breadcrumb.Controls.Count > 0)
+            {
+                _breadcrumb.Controls.Add(new Label
+                {
+                    Text = "\u203A",
+                    AutoSize = true,
+                    Padding = new Padding(3, 0, 3, 0),
+                    ForeColor = Color.Gray,
+                });
+            }
+            var lbl = new LinkLabel
+            {
+                Text = seg.Name,
+                AutoSize = true,
+                LinkColor = Color.FromArgb(32, 32, 32),
+                ActiveLinkColor = Color.DodgerBlue,
+                VisitedLinkColor = Color.FromArgb(32, 32, 32),
+                LinkBehavior = LinkBehavior.HoverUnderline,
+            };
+            var captured = seg;
+            lbl.LinkClicked += (_, _) => NavigateTo(captured);
+            _breadcrumb.Controls.Add(lbl);
+        }
+        _addressEdit.Text = item.ParsingName ?? "";
+    }
+
+    private void ShowAddressEdit()
+    {
+        _breadcrumb.Visible = false;
+        _addressEdit.Visible = true;
+        _addressEdit.Focus();
+        _addressEdit.SelectAll();
+    }
+
+    private void ShowBreadcrumb()
+    {
+        _addressEdit.Visible = false;
+        _breadcrumb.Visible = true;
+    }
+
     private void BrowserNavigated(object? sender, ExplorerBrowser.NavigatedEventArgs e)
     {
         var item = e?.NewLocation;
         if (item == null) return;
         _currentItem = item;
+        UpdateBreadcrumb(item);
+        UpdateNavButtons();
         SelectTreeItem(item);
         if (item.ParsingName is not null)
             FolderNavigated?.Invoke(item.ParsingName);
     }
-
-    // ── Tree View ──
 
     public void PopulateTree()
     {
