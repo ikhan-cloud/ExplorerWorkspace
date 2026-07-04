@@ -136,13 +136,13 @@ public partial class Form1 : Form
         btn4.Click += (_, _) => SetPaneCount(4);
         ribbon.Items.Add(btn4);
 
-        Controls.Add(ribbon);
-
-        // ── Address Bar ──
+        // ── Address Bar (added first so Ribbon gets Y=0) ──
         var addressBar = new ToolStrip { AutoSize = false, Height = 26 };
         _addressLabel = new ToolStripLabel("  \uD83D\uDCC1 ");
         addressBar.Items.Add(_addressLabel);
         Controls.Add(addressBar);
+
+        Controls.Add(ribbon);
 
         RebuildLayout();
         _afterInit = true;
