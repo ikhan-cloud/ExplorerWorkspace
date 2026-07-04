@@ -95,6 +95,8 @@ public partial class Form1 : Form
             tlp.Controls.Add(_panes[i], 0, 1);
             _wrapperPanels[i].Controls.Add(tlp);
 
+            _panes[i].Browser.PaneVisibility.Preview = Vanara.Windows.Forms.PaneVisibilityState.Hide;
+
             var idx = i;
             _panes[i].Enter += (_, _) => SetActivePane(idx);
             _panes[i].MouseDown += (_, _) => SetActivePane(idx);
