@@ -9,14 +9,27 @@ namespace ExplorerWorkspace;
 public partial class Form1 : Form
 {
     private readonly PaneControl[] _panes = new PaneControl[4];
-    private readonly Panel _wrapper0 = new() { Dock = DockStyle.Fill };
+    private readonly Panel[] _wrapperPanels = new Panel[4];
+    private readonly Panel[] _navBars = new Panel[4];
+    private readonly Button[] _navBtnBack = new Button[4];
+    private readonly Button[] _navBtnForward = new Button[4];
+    private readonly Button[] _navBtnUp = new Button[4];
+    private readonly Button[] _navBtnRefresh = new Button[4];
+    private readonly Label[] _navLabels = new Label[4];
     private SplitContainer? _splitV;
     private SplitContainer? _splitH1;
     private SplitContainer? _splitH2;
     private int _paneCount = 2;
+    private int _activePaneIndex;
     private bool _afterInit;
     private readonly ToolStripComboBox _wsCombo;
+    private readonly ToolStripLabel _addressLabel;
     private readonly WorkspaceProfiles _profiles;
+
+    private static readonly Color ActiveBorder = ColorTranslator.FromHtml("#2E5C8A");
+    private static readonly Color InactiveBorder = ColorTranslator.FromHtml("#E0E0E0");
+    private static readonly Color NavBarBack = Color.FromArgb(248, 248, 248);
+    private const int BorderPad = 3;
 
     public Form1()
     {
@@ -27,45 +40,99 @@ public partial class Form1 : Form
         Size = new Size(1280, 800);
         MinimumSize = new Size(600, 400);
 
-        // ── Toolbar: File, Workspace, 2 Pane, 4 Pane ──
-        var tb = new ToolStrip();
-
-        var fileBtn = new ToolStripDropDownButton("File");
-        fileBtn.DropDownItems.Add("Exit", null, (_, _) => Close());
-        tb.Items.Add(fileBtn);
-
-        tb.Items.Add(new ToolStripSeparator());
-
-        _wsCombo = new ToolStripComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 200 };
-        _wsCombo.SelectedIndexChanged += (_, _) => LoadProfile();
-        tb.Items.Add(new ToolStripLabel("  Workspace:"));
-        tb.Items.Add(_wsCombo);
-
-        tb.Items.Add(new ToolStripSeparator());
-
-        var btn2 = new ToolStripButton("2 Pane");
-        btn2.Click += (_, _) => SetPaneCount(2);
-        tb.Items.Add(btn2);
-
-        var btn4 = new ToolStripButton("4 Pane");
-        btn4.Click += (_, _) => SetPaneCount(4);
-        tb.Items.Add(btn4);
-
-        Controls.Add(tb);
-
-        // ── Panes ──
+        // ── Panes with per-pane nav bars ──
         for (var i = 0; i < 4; i++)
         {
             _panes[i] = new PaneControl { Dock = DockStyle.Fill };
             _panes[i].Visible = i < 2;
+
+            _wrapperPanels[i] = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(BorderPad),
+                BackColor = InactiveBorder,
+            };
+
+            _navBars[i] = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 28,
+                BackColor = NavBarBack,
+            };
+            var flow = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.LeftToRight,
+                Padding = new Padding(2, 2, 0, 2),
+            };
+
+            _navBtnBack[i] = new Button { Text = "\u25C0", Width = 26, Height = 22, FlatStyle = FlatStyle.Flat };
+            _navBtnForward[i] = new Button { Text = "\u25B6", Width = 26, Height = 22, FlatStyle = FlatStyle.Flat };
+            _navBtnUp[i] = new Button { Text = "\u2191", Width = 26, Height = 22, FlatStyle = FlatStyle.Flat };
+            _navBtnRefresh[i] = new Button { Text = "\u21BB", Width = 26, Height = 22, FlatStyle = FlatStyle.Flat };
+            _navLabels[i] = new Label
+            {
+                AutoSize = true,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Padding = new Padding(4, 0, 0, 0),
+                Text = "",
+            };
+
+            flow.Controls.AddRange(new Control[] { _navBtnBack[i], _navBtnForward[i], _navBtnUp[i], _navBtnRefresh[i], _navLabels[i] });
+            _navBars[i].Controls.Add(flow);
+
+            _wrapperPanels[i].Controls.Add(_navBars[i]);
+            _wrapperPanels[i].Controls.Add(_panes[i]);
+
+            var idx = i;
+            _panes[i].Enter += (_, _) => SetActivePane(idx);
+            _panes[i].MouseDown += (_, _) => SetActivePane(idx);
+            _panes[i].FolderNavigated += _ => UpdatePaneNavState(idx);
+            TrackPaneFocus(_panes[i], idx);
+            TrackNavFocus(i, idx);
         }
 
-        // ── Left pane toolbar wrapper ──
-        _panes[0].Dock = DockStyle.Fill;
-        _wrapper0.Controls.Add(BuildLeftToolbar());
-        _wrapper0.Controls.Add(_panes[0]);
+        for (var i = 0; i < 4; i++)
+        {
+            var idx = i;
+            _navBtnBack[i].Click += (_, _) => DoPaneBack(idx);
+            _navBtnForward[i].Click += (_, _) => DoPaneForward(idx);
+            _navBtnUp[i].Click += (_, _) => DoPaneUp(idx);
+            _navBtnRefresh[i].Click += (_, _) => DoPaneRefresh(idx);
+        }
 
-        // Create initial layout (safe — no SplitterDistance or PanelMinSize)
+        // ── Ribbon (simplified) ──
+        var ribbon = new ToolStrip { AutoSize = false, Height = 30 };
+
+        var fileBtn = new ToolStripDropDownButton("File");
+        fileBtn.DropDownItems.Add("Exit", null, (_, _) => Close());
+        ribbon.Items.Add(fileBtn);
+
+        var wsLabel = new ToolStripLabel("  Workspace:");
+        ribbon.Items.Add(wsLabel);
+
+        _wsCombo = new ToolStripComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 200 };
+        _wsCombo.SelectedIndexChanged += (_, _) => LoadProfile();
+        ribbon.Items.Add(_wsCombo);
+
+        ribbon.Items.Add(new ToolStripSeparator());
+
+        var btn2 = new ToolStripButton("2 Pane");
+        btn2.Click += (_, _) => SetPaneCount(2);
+        ribbon.Items.Add(btn2);
+
+        var btn4 = new ToolStripButton("4 Pane");
+        btn4.Click += (_, _) => SetPaneCount(4);
+        ribbon.Items.Add(btn4);
+
+        Controls.Add(ribbon);
+
+        // ── Address Bar ──
+        var addressBar = new ToolStrip { AutoSize = false, Height = 26 };
+        _addressLabel = new ToolStripLabel("  \uD83D\uDCC1 ");
+        addressBar.Items.Add(_addressLabel);
+        Controls.Add(addressBar);
+
         RebuildLayout();
         _afterInit = true;
 
@@ -88,6 +155,8 @@ public partial class Form1 : Form
                     SetPaneCount(2);
                 }
                 RestoreSplitterPositions();
+                _activePaneIndex = 0;
+                SetActivePane(0);
             });
         };
 
@@ -101,46 +170,114 @@ public partial class Form1 : Form
         };
     }
 
-    // ── Left pane toolbar ──
+    // ── Active pane system ──
 
-    private static Panel BuildLeftToolbar()
+    private void SetActivePane(int index)
     {
-        var font = new Font("Segoe UI", 9F);
-        Button MakeBtn(string text) => new()
+        if (index == _activePaneIndex && _wrapperPanels[index].BackColor == ActiveBorder)
+            return;
+        _activePaneIndex = index;
+        for (var i = 0; i < 4; i++)
         {
-            Text = text,
-            AutoSize = true,
-            Height = 24,
-            Font = font,
-            BackColor = Color.White,
-            ForeColor = Color.Black,
-            FlatStyle = FlatStyle.Standard,
-            Enabled = true,
-            TabStop = false,
-            Margin = new Padding(1),
-        };
-        var btnBack = MakeBtn("Back");
-        var btnForward = MakeBtn("Forward");
-        var btnUp = MakeBtn("Up");
-        var btnRefresh = MakeBtn("Refresh");
+            if (!_panes[i].Visible) continue;
+            _wrapperPanels[i].BackColor = i == index ? ActiveBorder : InactiveBorder;
+        }
+        UpdateAddressBar();
+    }
 
-        var flow = new FlowLayoutPanel
+    private void TrackPaneFocus(PaneControl pane, int index)
+    {
+        foreach (Control c in GetAllControls(pane))
         {
-            Dock = DockStyle.Fill,
-            Height = 28,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
-        };
-        flow.Controls.AddRange(new Control[] { btnBack, btnForward, btnUp, btnRefresh });
+            c.Enter += (_, _) => SetActivePane(index);
+            c.MouseDown += (_, _) => SetActivePane(index);
+        }
+    }
 
-        return new Panel { Height = 28, Dock = DockStyle.Top, BackColor = Color.LightBlue, Controls = { flow } };
+    private void TrackNavFocus(int paneIdx, int activeIdx)
+    {
+        foreach (Control c in GetAllControls(_navBars[paneIdx]))
+            c.MouseDown += (_, _) => SetActivePane(activeIdx);
+    }
+
+    private static IEnumerable<Control> GetAllControls(Control parent)
+    {
+        foreach (Control c in parent.Controls)
+        {
+            yield return c;
+            foreach (var child in GetAllControls(c))
+                yield return child;
+        }
+    }
+
+    // ── Per-pane navigation ──
+
+    private void DoPaneBack(int idx)
+    {
+        try { _panes[idx].Browser.NavigateBack(); }
+        catch { }
+        UpdatePaneNavState(idx);
+    }
+
+    private void DoPaneForward(int idx)
+    {
+        try { _panes[idx].Browser.NavigateForward(); }
+        catch { }
+        UpdatePaneNavState(idx);
+    }
+
+    private void DoPaneUp(int idx)
+    {
+        try
+        {
+            var cur = _panes[idx].CurrentPath;
+            if (string.IsNullOrEmpty(cur)) return;
+            var parent = Directory.GetParent(cur);
+            if (parent == null) return;
+            _panes[idx].NavigateToPath(parent.FullName);
+        }
+        catch { }
+        UpdatePaneNavState(idx);
+    }
+
+    private void DoPaneRefresh(int idx)
+    {
+        try
+        {
+            var cur = _panes[idx].CurrentPath;
+            if (!string.IsNullOrEmpty(cur))
+                _panes[idx].NavigateToPath(cur);
+        }
+        catch { }
+        UpdatePaneNavState(idx);
+    }
+
+    private void UpdatePaneNavState(int idx)
+    {
+        if (!_panes[idx].Visible) return;
+        try { _navBtnBack[idx].Enabled = _panes[idx].Browser.History.CanNavigateBackward; }
+        catch { _navBtnBack[idx].Enabled = false; }
+        try { _navBtnForward[idx].Enabled = _panes[idx].Browser.History.CanNavigateForward; }
+        catch { _navBtnForward[idx].Enabled = false; }
+        var path = _panes[idx].CurrentPath;
+        _navBtnUp[idx].Enabled = !string.IsNullOrEmpty(path) && Directory.GetParent(path) != null;
+        _navBtnRefresh[idx].Enabled = !string.IsNullOrEmpty(path);
+        _navLabels[idx].Text = path;
+
+        if (idx == _activePaneIndex)
+            UpdateAddressBar();
+    }
+
+    private void UpdateAddressBar()
+    {
+        var path = _panes[_activePaneIndex].CurrentPath;
+        _addressLabel.Text = string.IsNullOrEmpty(path) ? "  \uD83D\uDCC1 " : $"  \uD83D\uDCC1  {path}";
     }
 
     // ── Layout ──
 
     private void RebuildLayout()
     {
-        // Detach panes from old splitters before disposing
         if (_splitV != null)
         {
             _splitV.Panel1.Controls.Clear();
@@ -170,8 +307,8 @@ public partial class Form1 : Form
         {
             _splitV = new SplitContainer { Dock = DockStyle.Fill, SplitterWidth = 5 };
             _splitV.SplitterMoved += (_, _) => _profiles.SplitterV = _splitV.SplitterDistance;
-            _splitV.Panel1.Controls.Add(_wrapper0);
-            _splitV.Panel2.Controls.Add(_panes[1]);
+            _splitV.Panel1.Controls.Add(_wrapperPanels[0]);
+            _splitV.Panel2.Controls.Add(_wrapperPanels[1]);
             Controls.Add(_splitV);
             _splitV.BringToFront();
             if (_afterInit) ApplySplitterDefaults();
@@ -183,13 +320,13 @@ public partial class Form1 : Form
 
             _splitH1 = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 5 };
             _splitH1.SplitterMoved += (_, _) => _profiles.SplitterH1 = _splitH1.SplitterDistance;
-            _splitH1.Panel1.Controls.Add(_wrapper0);
-            _splitH1.Panel2.Controls.Add(_panes[2]);
+            _splitH1.Panel1.Controls.Add(_wrapperPanels[0]);
+            _splitH1.Panel2.Controls.Add(_wrapperPanels[2]);
 
             _splitH2 = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 5 };
             _splitH2.SplitterMoved += (_, _) => _profiles.SplitterH2 = _splitH2.SplitterDistance;
-            _splitH2.Panel1.Controls.Add(_panes[1]);
-            _splitH2.Panel2.Controls.Add(_panes[3]);
+            _splitH2.Panel1.Controls.Add(_wrapperPanels[1]);
+            _splitH2.Panel2.Controls.Add(_wrapperPanels[3]);
 
             _splitV.Panel1.Controls.Add(_splitH1);
             _splitV.Panel2.Controls.Add(_splitH2);
@@ -202,49 +339,37 @@ public partial class Form1 : Form
     private void SetPaneCount(int count)
     {
         _paneCount = count;
-        _wrapper0.Visible = count > 0;
-        for (var i = 1; i < 4; i++)
+        for (var i = 0; i < 4; i++)
             _panes[i].Visible = i < count;
         RebuildLayout();
     }
 
-    // ── Splitter safety ──
+    // ── Splitter ──
 
-    private void ApplyLayoutDefaults()
-    {
-        ApplySplitterDefaults();
-    }
+    private void ApplyLayoutDefaults() => ApplySplitterDefaults();
 
     private void ApplySplitterDefaults()
     {
         if (_splitV == null) return;
         try { _splitV.Panel1MinSize = 150; _splitV.Panel2MinSize = 150; } catch { }
-        try
-        {
-            if (_splitV.SplitterDistance < 150 || _splitV.SplitterDistance > _splitV.Width - 150)
-                _splitV.SplitterDistance = _splitV.Width / 2;
-        }
-        catch { }
+        TrySetSplitter(_splitV, _splitV.Width / 2);
         if (_splitH1 != null)
         {
             try { _splitH1.Panel1MinSize = 100; _splitH1.Panel2MinSize = 100; } catch { }
-            try
-            {
-                if (_splitH1.SplitterDistance < 100 || _splitH1.SplitterDistance > _splitH1.Height - 100)
-                    _splitH1.SplitterDistance = _splitH1.Height / 2;
-            }
-            catch { }
+            TrySetSplitter(_splitH1, _splitH1.Height / 2);
         }
         if (_splitH2 != null)
         {
             try { _splitH2.Panel1MinSize = 100; _splitH2.Panel2MinSize = 100; } catch { }
-            try
-            {
-                if (_splitH2.SplitterDistance < 100 || _splitH2.SplitterDistance > _splitH2.Height - 100)
-                    _splitH2.SplitterDistance = _splitH2.Height / 2;
-            }
-            catch { }
+            TrySetSplitter(_splitH2, _splitH2.Height / 2);
         }
+    }
+
+    private static void TrySetSplitter(SplitContainer sc, int dist)
+    {
+        var len = sc.Orientation == Orientation.Vertical ? sc.Width : sc.Height;
+        if (len <= 0) return;
+        try { sc.SplitterDistance = Math.Max(sc.Panel1MinSize, Math.Min(dist, len - sc.Panel2MinSize)); } catch { }
     }
 
     private void RestoreSplitterPositions()
@@ -257,14 +382,7 @@ public partial class Form1 : Form
     private static void TryRestoreSplitter(SplitContainer? sc, int saved)
     {
         if (sc == null || saved <= 0) return;
-        try
-        {
-            var length = sc.Orientation == Orientation.Vertical ? sc.Width : sc.Height;
-            if (length <= 0) return;
-            var clamped = Math.Max(sc.Panel1MinSize, Math.Min(saved, length - sc.Panel2MinSize));
-            sc.SplitterDistance = clamped;
-        }
-        catch (Exception ex) { Debug.WriteLine($"Splitter restore: {ex.Message}"); }
+        TrySetSplitter(sc, saved);
     }
 
     // ── Window state ──
@@ -284,8 +402,7 @@ public partial class Form1 : Form
         StartPosition = FormStartPosition.Manual;
         Location = new Point(_profiles.WindowX, _profiles.WindowY);
         Size = new Size(_profiles.WindowW, _profiles.WindowH);
-        if (_profiles.WindowMax)
-            WindowState = FormWindowState.Maximized;
+        if (_profiles.WindowMax) WindowState = FormWindowState.Maximized;
     }
 
     // ── Workspace profiles ──
@@ -304,16 +421,8 @@ public partial class Form1 : Form
         if (_wsCombo.SelectedIndex < 0) return;
         _profiles.Load(_wsCombo.SelectedIndex);
         _profiles.LastIndex = _wsCombo.SelectedIndex;
-        try
-        {
-            RestoreWorkspace();
-            RestoreSplitterPositions();
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"LoadProfile failed: {ex.Message}");
-            SetPaneCount(2);
-        }
+        try { RestoreWorkspace(); RestoreSplitterPositions(); }
+        catch (Exception ex) { Debug.WriteLine($"LoadProfile: {ex.Message}"); SetPaneCount(2); }
     }
 
     private void RestoreWorkspace()
@@ -326,6 +435,8 @@ public partial class Form1 : Form
             if (!string.IsNullOrEmpty(path) && Directory.Exists(path))
                 _panes[i].NavigateToPath(path);
         }
+        _activePaneIndex = 0;
+        SetActivePane(0);
     }
 }
 
@@ -357,21 +468,19 @@ public class WorkspaceProfiles
         if (!File.Exists(ConfigPath)) return;
         try
         {
-            var doc = JsonDocument.Parse(File.ReadAllText(ConfigPath));
+            using var doc = JsonDocument.Parse(File.ReadAllText(ConfigPath));
             var root = doc.RootElement;
 
             if (root.TryGetProperty("names", out var n))
                 Names = n.EnumerateArray().Select(x => x.GetString() ?? "").ToArray();
 
             if (root.TryGetProperty("profiles", out var p))
-            {
                 Profiles = p.EnumerateArray().Select(x => new ProfileData
                 {
                     Name = x.GetProperty("name").GetString() ?? "",
                     Folders = x.GetProperty("folders").EnumerateArray().Select(f => f.GetString() ?? "").ToArray(),
                     PaneCount = x.TryGetProperty("panes", out var pc) ? pc.GetInt32() : 2,
                 }).ToList();
-            }
 
             LastIndex = root.TryGetProperty("lastIndex", out var li) ? li.GetInt32() : 0;
             SplitterV = root.TryGetProperty("splitV", out var sv) ? sv.GetInt32() : 0;
@@ -397,7 +506,6 @@ public class WorkspaceProfiles
     }
 
     public string GetPane(int i) => _current?.Folders.Length > i ? _current.Folders[i] ?? "" : "";
-
     public void SetPane(int i, string path)
     {
         if (_current == null) return;
@@ -413,23 +521,6 @@ public class WorkspaceProfiles
         SaveAll();
     }
 
-    public void SaveNew(string name)
-    {
-        var data = new ProfileData
-        {
-            Name = name,
-            Folders = new string[4],
-            PaneCount = PaneCount,
-        };
-        for (var i = 0; i < 4; i++)
-            data.Folders[i] = GetPane(i);
-        Profiles.Add(data);
-        Names = Profiles.Select(x => x.Name).ToArray();
-        _current = data;
-        LastIndex = Profiles.Count - 1;
-        SaveAll();
-    }
-
     private void SaveAll()
     {
         var dir = Path.GetDirectoryName(ConfigPath);
@@ -437,12 +528,7 @@ public class WorkspaceProfiles
         File.WriteAllText(ConfigPath, JsonSerializer.Serialize(new
         {
             names = Names,
-            profiles = Profiles.Select(p => new
-            {
-                p.Name,
-                folders = p.Folders,
-                panes = p.PaneCount,
-            }),
+            profiles = Profiles.Select(p => new { p.Name, folders = p.Folders, panes = p.PaneCount }),
             lastIndex = LastIndex,
             splitV = SplitterV,
             splitH1 = SplitterH1,
