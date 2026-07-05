@@ -27,11 +27,13 @@ public class PaneControl : UserControl
         _treeView = new TreeView
         {
             Dock = DockStyle.Fill,
-            ShowLines = true,
-            Font = new Font("Segoe UI", 9F),
+            ShowLines = false,
+            ShowRootLines = false,
+            Font = new Font("Segoe UI", 10.5F),
+            ItemHeight = 26,
             HideSelection = false,
             BorderStyle = BorderStyle.None,
-            ImageList = new ImageList { ColorDepth = ColorDepth.Depth32Bit, ImageSize = new Size(16, 16) },
+            ImageList = new ImageList { ColorDepth = ColorDepth.Depth32Bit, ImageSize = new Size(24, 24) },
         };
         _treeView.BeforeExpand += TreeBeforeExpand;
         _treeView.AfterSelect += TreeAfterSelect;
@@ -185,7 +187,7 @@ public class PaneControl : UserControl
                 var fi = item.FileInfo;
                 if (fi != null)
                 {
-                    using var hIcon = fi.GetIcon(ShellIconType.Small);
+                    using var hIcon = fi.GetIcon(ShellIconType.Large);
                     _treeView.ImageList.Images.Add(hIcon is not null ? HIconToIcon(hIcon) : (Icon)SystemIcons.WinLogo.Clone());
                 }
                 else
@@ -195,7 +197,7 @@ public class PaneControl : UserControl
             }
             else
             {
-                using var hIcon = ShellImageList.GetSystemIcon(path, ShellImageSize.Small);
+                using var hIcon = ShellImageList.GetSystemIcon(path, ShellImageSize.Large);
                 _treeView.ImageList.Images.Add(hIcon is { IsInvalid: false }
                     ? HIconToIcon(hIcon)
                     : (Icon)SystemIcons.WinLogo.Clone());
@@ -334,4 +336,18 @@ public class PaneControl : UserControl
     }
 
     public string CurrentPath => _currentItem?.ParsingName ?? "";
+
+    public static string GetFriendlyName(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return path;
+        if (path.StartsWith("::"))
+        {
+            if (path.Contains("20D04FE0-3AEA-1069-A2D8-08002B30309D", StringComparison.OrdinalIgnoreCase))
+                return "This PC";
+            if (path.Contains("F02C1A0D-BE21-4350-88B0-7367FC96EF3C", StringComparison.OrdinalIgnoreCase))
+                return "Network";
+            return path;
+        }
+        return path;
+    }
 }

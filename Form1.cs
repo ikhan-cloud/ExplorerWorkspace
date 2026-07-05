@@ -297,7 +297,9 @@ public partial class Form1 : Form
     private void UpdateAddressBar()
     {
         var path = _panes[_activePaneIndex].CurrentPath;
-        _addressLabel.Text = string.IsNullOrEmpty(path) ? "  \uD83D\uDCC1 " : $"  \uD83D\uDCC1  {path}";
+        _addressLabel.Text = string.IsNullOrEmpty(path)
+            ? "  \uD83D\uDCC1 "
+            : $"  \uD83D\uDCC1  {PaneControl.GetFriendlyName(path)}";
     }
     // ── Layout ──
 
