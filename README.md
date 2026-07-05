@@ -1,6 +1,6 @@
-# Explorer Workspace
+# iKhan-Dir
 
-Explorer Workspace is a lightweight Windows workspace manager that hosts multiple Explorer-style panes and restores saved workspaces.
+iKhan-Dir is a lightweight Windows workspace manager that hosts multiple Explorer-style panes and restores saved workspaces.
 
 ## Goal
 

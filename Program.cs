@@ -20,7 +20,7 @@ static class Program
             File.WriteAllText(log, $"{ex.GetType().FullName}\n{ex.Message}\n{ex.StackTrace}");
             MessageBox.Show(
                 $"Error: {ex.GetType().Name}\n{ex.Message}\n\n{log}",
-                "Explorer Workspace");
+                "iKhan-Dir");
         }
     }
 }

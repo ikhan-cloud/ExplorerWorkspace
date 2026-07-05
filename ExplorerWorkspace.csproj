@@ -6,6 +6,9 @@
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationTitle>iKhan-Dir</ApplicationTitle>
+    <Product>iKhan-Dir</Product>
+    <AssemblyName>iKhan-Dir</AssemblyName>
   </PropertyGroup>
 
   <ItemGroup>

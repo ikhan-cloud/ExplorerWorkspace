@@ -32,7 +32,7 @@ public partial class Form1 : Form
         _profiles = new WorkspaceProfiles();
         _profiles.Load();
 
-        Text = "Explorer Workspace";
+        Text = "iKhan-Dir";
         Size = new Size(1280, 800);
         MinimumSize = new Size(600, 400);
         DoubleBuffered = true;
