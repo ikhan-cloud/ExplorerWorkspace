@@ -208,5 +208,13 @@ public class PaneControl : UserControl
         }
     }
 
+    public void ApplyDefaultSplit()
+    {
+        if (_split.Width <= 0) return;
+        var target = (int)(_split.Width * 0.20);
+        target = Math.Max(100, Math.Min(target, _split.Width - 350));
+        try { _split.SplitterDistance = target; } catch { }
+    }
+
     public string CurrentPath => _currentItem?.ParsingName ?? "";
 }

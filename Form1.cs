@@ -363,6 +363,8 @@ public partial class Form1 : Form
         for (var i = 0; i < 4; i++)
             _panes[i].Visible = i < count;
         RebuildLayout();
+        for (var i = 0; i < _paneCount; i++)
+            _panes[i].ApplyDefaultSplit();
     }
 
     // ── Splitter ──
