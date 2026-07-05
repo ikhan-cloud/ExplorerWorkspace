@@ -1,3 +1,4 @@
+using Vanara.PInvoke;
 using Vanara.Windows.Forms;
 using Vanara.Windows.Shell;
 
@@ -24,16 +25,19 @@ public class PaneControl : UserControl
             SplitterWidth = 4,
         };
 
+        var imageList = new ImageList { ColorDepth = ColorDepth.Depth32Bit, ImageSize = new Size(40, 40) };
+
         _treeView = new TreeView
         {
             Dock = DockStyle.Fill,
             ShowLines = false,
             ShowRootLines = false,
-            Font = new Font("Segoe UI", 10.5F),
-            ItemHeight = 26,
+            ShowPlusMinus = true,
             HideSelection = false,
+            FullRowSelect = false,
+            Indent = 34,
             BorderStyle = BorderStyle.None,
-            ImageList = new ImageList { ColorDepth = ColorDepth.Depth32Bit, ImageSize = new Size(24, 24) },
+            ImageList = imageList,
         };
         _treeView.BeforeExpand += TreeBeforeExpand;
         _treeView.AfterSelect += TreeAfterSelect;
@@ -53,6 +57,9 @@ public class PaneControl : UserControl
         Browser.Navigated += BrowserNavigated;
         Browser.NavigationFailed += (_, e) => System.Diagnostics.Debug.WriteLine($"Nav failed: {e?.FailedLocation?.ParsingName}");
         _split.Panel2.Controls.Add(Browser);
+
+        _treeView.Font = new Font("Segoe UI", 10f);
+        _treeView.ItemHeight = 52;
 
         Controls.Add(_split);
 
@@ -132,18 +139,18 @@ public class PaneControl : UserControl
         _iconCache.Clear();
 
         // ── User profile shortcut folders ──
-        AddNode("Home", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), true);
-        AddNode("Desktop", Environment.GetFolderPath(Environment.SpecialFolder.Desktop), true);
-        AddNode("Documents", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), true);
-        AddNode("Downloads", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"), true);
-        AddNode("Pictures", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), true);
-        AddNode("Music", Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), true);
-        AddNode("Videos", Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), true);
+        AddNode("Home", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), true, "home");
+        AddNode("Desktop", Environment.GetFolderPath(Environment.SpecialFolder.Desktop), true, "desktop");
+        AddNode("Documents", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), true, "documents");
+        AddNode("Downloads", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"), true, "downloads");
+        AddNode("Pictures", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), true, "pictures");
+        AddNode("Music", Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), true, "music");
+        AddNode("Videos", Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), true, "videos");
 
         // ── This PC (virtual folder with drives) ──
         {
-            var idx = CacheIcon(ComputerFolderClsid);
-            var node = new TreeNode("This PC") { Tag = ComputerFolderClsid, ImageIndex = idx, SelectedImageIndex = idx };
+            CacheIcon(ComputerFolderClsid, "thispc");
+            var node = new TreeNode("This PC") { Tag = ComputerFolderClsid, ImageKey = "thispc", SelectedImageKey = "thispc" };
             foreach (var drive in DriveInfo.GetDrives().Where(d => d.IsReady))
                 node.Nodes.Add(CreateFileSystemNode(drive.Name.TrimEnd('\\'), drive.RootDirectory.FullName));
             _treeView.Nodes.Add(node);
@@ -151,20 +158,31 @@ public class PaneControl : UserControl
 
         // ── Network (virtual folder) ──
         {
-            var idx = CacheIcon(NetworkFolderClsid);
-            var node = new TreeNode("Network") { Tag = NetworkFolderClsid, ImageIndex = idx, SelectedImageIndex = idx };
+            CacheIcon(NetworkFolderClsid, "network");
+            var node = new TreeNode("Network") { Tag = NetworkFolderClsid, ImageKey = "network", SelectedImageKey = "network" };
             node.Nodes.Add(new TreeNode("")); // lazy placeholder
             _treeView.Nodes.Add(node);
         }
     }
 
-    private void AddNode(string label, string path, bool addPlaceholder)
+    private void AddNode(string label, string path, bool addPlaceholder, string? key = null)
     {
-        var idx = CacheIcon(path);
-        var node = new TreeNode(label) { Tag = path, ImageIndex = idx, SelectedImageIndex = idx };
-        if (addPlaceholder)
-            node.Nodes.Add(new TreeNode(""));
-        _treeView.Nodes.Add(node);
+        if (key != null)
+        {
+            CacheIcon(path, key);
+            var node = new TreeNode(label) { Tag = path, ImageKey = key, SelectedImageKey = key };
+            if (addPlaceholder)
+                node.Nodes.Add(new TreeNode(""));
+            _treeView.Nodes.Add(node);
+        }
+        else
+        {
+            var idx = CacheIcon(path);
+            var node = new TreeNode(label) { Tag = path, ImageIndex = idx, SelectedImageIndex = idx };
+            if (addPlaceholder)
+                node.Nodes.Add(new TreeNode(""));
+            _treeView.Nodes.Add(node);
+        }
     }
 
     private TreeNode CreateFileSystemNode(string label, string path)
@@ -175,51 +193,113 @@ public class PaneControl : UserControl
         return node;
     }
 
-    private int CacheIcon(string path)
+    private static Shell32.SHSTOCKICONID StockIconForKey(string key)
     {
-        if (_iconCache.TryGetValue(path, out var idx)) return idx;
-
-        try
+        return key switch
         {
-            if (path.StartsWith("::"))
+            "home" => Shell32.SHSTOCKICONID.SIID_FOLDER,
+            "desktop" => Shell32.SHSTOCKICONID.SIID_FOLDER,
+            "documents" => Shell32.SHSTOCKICONID.SIID_FOLDER,
+            "downloads" => Shell32.SHSTOCKICONID.SIID_FOLDER,
+            "pictures" => Shell32.SHSTOCKICONID.SIID_IMAGEFILES,
+            "music" => Shell32.SHSTOCKICONID.SIID_AUDIOFILES,
+            "videos" => Shell32.SHSTOCKICONID.SIID_VIDEOFILES,
+            "thispc" => Shell32.SHSTOCKICONID.SIID_DESKTOPPC,
+            "network" => Shell32.SHSTOCKICONID.SIID_MYNETWORK,
+            "drive" => Shell32.SHSTOCKICONID.SIID_DRIVEFIXED,
+            "folder" => Shell32.SHSTOCKICONID.SIID_FOLDER,
+            _ => Shell32.SHSTOCKICONID.SIID_FOLDER,
+        };
+    }
+
+    private static Icon GetStockIcon(Shell32.SHSTOCKICONID siid)
+    {
+        var sii = Shell32.SHSTOCKICONINFO.Default;
+        Shell32.SHGetStockIconInfo(siid, Shell32.SHGSI.SHGSI_ICON | Shell32.SHGSI.SHGSI_LARGEICON, ref sii);
+        return StockIconToIcon(sii);
+    }
+
+    private int CacheIcon(string path, string? key = null)
+    {
+        if (key is null && _iconCache.TryGetValue(path, out var idx)) return idx;
+
+        Icon icon;
+        if (key != null)
+        {
+            icon = GetStockIcon(StockIconForKey(key));
+        }
+        else
+        {
+            try
             {
-                using var item = new ShellItem(path, true);
-                var fi = item.FileInfo;
-                if (fi != null)
+                if (path.StartsWith("::"))
                 {
-                    using var hIcon = fi.GetIcon(ShellIconType.Large);
-                    _treeView.ImageList.Images.Add(hIcon is not null ? HIconToIcon(hIcon) : (Icon)SystemIcons.WinLogo.Clone());
+                    var siid = string.Equals(path, ComputerFolderClsid, StringComparison.OrdinalIgnoreCase)
+                        ? Shell32.SHSTOCKICONID.SIID_DESKTOPPC
+                        : string.Equals(path, NetworkFolderClsid, StringComparison.OrdinalIgnoreCase)
+                            ? Shell32.SHSTOCKICONID.SIID_MYNETWORK
+                            : Shell32.SHSTOCKICONID.SIID_FOLDER;
+                    var sii = Shell32.SHSTOCKICONINFO.Default;
+                    Shell32.SHGetStockIconInfo(siid, Shell32.SHGSI.SHGSI_ICON | Shell32.SHGSI.SHGSI_LARGEICON, ref sii);
+                    icon = StockIconToIcon(sii);
                 }
                 else
                 {
-                    _treeView.ImageList.Images.Add((Icon)SystemIcons.WinLogo.Clone());
+                    using var hIcon = ShellImageList.GetSystemIcon(path, ShellImageSize.ExtraLarge);
+                    icon = hIcon is { IsInvalid: false }
+                        ? HIconToIcon(hIcon)
+                        : FallbackIcon(path);
                 }
             }
-            else
+            catch
             {
-                using var hIcon = ShellImageList.GetSystemIcon(path, ShellImageSize.Large);
-                _treeView.ImageList.Images.Add(hIcon is { IsInvalid: false }
-                    ? HIconToIcon(hIcon)
-                    : (Icon)SystemIcons.WinLogo.Clone());
+                icon = FallbackIcon(path);
             }
         }
-        catch
-        {
-            _treeView.ImageList.Images.Add((Icon)SystemIcons.WinLogo.Clone());
-        }
+
+        if (key != null)
+            _treeView.ImageList.Images.Add(key, icon);
+        else
+            _treeView.ImageList.Images.Add(icon);
 
         idx = _treeView.ImageList.Images.Count - 1;
-        _iconCache[path] = idx;
+        if (key is null)
+            _iconCache[path] = idx;
         return idx;
     }
 
-    private static Icon HIconToIcon(Vanara.PInvoke.User32.SafeHICON hIcon)
+    private static Icon HIconToIcon(Vanara.PInvoke.User32.SafeHICON hIcon, int targetSize = 40)
     {
         var handle = hIcon.DangerousGetHandle();
         if (handle == IntPtr.Zero)
             return (Icon)SystemIcons.WinLogo.Clone();
         using var temp = Icon.FromHandle(handle);
-        return (Icon)temp.Clone();
+        if (temp.Width == targetSize && temp.Height == targetSize)
+            return (Icon)temp.Clone();
+        return new Icon(temp, targetSize, targetSize);
+    }
+
+    private static Icon StockIconToIcon(Shell32.SHSTOCKICONINFO sii, int targetSize = 40)
+    {
+        var hIcon = sii.hIcon;
+        if (hIcon.IsInvalid)
+            return (Icon)SystemIcons.WinLogo.Clone();
+        using var temp = Icon.FromHandle((IntPtr)hIcon);
+        var result = temp.Width == targetSize && temp.Height == targetSize
+            ? (Icon)temp.Clone()
+            : new Icon(temp, targetSize, targetSize);
+        User32.DestroyIcon(hIcon);
+        return result;
+    }
+
+    private static Icon FallbackIcon(string path)
+    {
+        var siid = Shell32.SHSTOCKICONID.SIID_FOLDER;
+        if (path.Length >= 2 && path[1] == ':')
+            siid = Shell32.SHSTOCKICONID.SIID_DRIVEFIXED;
+        var sii = Shell32.SHSTOCKICONINFO.Default;
+        Shell32.SHGetStockIconInfo(siid, Shell32.SHGSI.SHGSI_ICON | Shell32.SHGSI.SHGSI_LARGEICON, ref sii);
+        return StockIconToIcon(sii);
     }
 
     private void TreeBeforeExpand(object? sender, TreeViewCancelEventArgs e)
