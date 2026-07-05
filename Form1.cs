@@ -10,25 +10,21 @@ public partial class Form1 : Form
 {
     private readonly PaneControl[] _panes = new PaneControl[4];
     private readonly Panel[] _wrapperPanels = new Panel[4];
-    private readonly Panel[] _navBars = new Panel[4];
-    private readonly Button[] _navBtnBack = new Button[4];
-    private readonly Button[] _navBtnForward = new Button[4];
-    private readonly Button[] _navBtnUp = new Button[4];
-    private readonly Button[] _navBtnRefresh = new Button[4];
-    private readonly Label[] _navLabels = new Label[4];
     private SplitContainer? _splitV;
     private SplitContainer? _splitH1;
     private SplitContainer? _splitH2;
     private int _paneCount = 2;
     private int _activePaneIndex;
     private bool _afterInit;
-    private readonly ToolStripComboBox _wsCombo;
-    private readonly ToolStripLabel _addressLabel;
+    private readonly ComboBox _wsCombo;
+    private readonly Label _addressLabel;
+    private readonly Label _statusLabel;
     private readonly WorkspaceProfiles _profiles;
+    private readonly TableLayoutPanel _masterLayout;
+    private readonly Panel _workspacePanel;
 
     private static readonly Color ActiveBorder = ColorTranslator.FromHtml("#2E5C8A");
     private static readonly Color InactiveBorder = ColorTranslator.FromHtml("#E0E0E0");
-    private static readonly Color NavBarBack = Color.FromArgb(248, 248, 248);
     private const int BorderPad = 3;
 
     public Form1()
@@ -39,6 +35,7 @@ public partial class Form1 : Form
         Text = "Explorer Workspace";
         Size = new Size(1280, 800);
         MinimumSize = new Size(600, 400);
+        DoubleBuffered = true;
 
         // ── Panes with per-pane nav bars ──
         for (var i = 0; i < 4; i++)
@@ -64,41 +61,81 @@ public partial class Form1 : Form
             TrackPaneFocus(_panes[i], idx);
         }
 
-        // ── Ribbon (taller, bigger font) ──
-        var ribbon = new ToolStrip { AutoSize = false, Height = 60, Font = new Font("Segoe UI", 12F) };
+        // ── Master TableLayoutPanel (5 rows) ──
+        _masterLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            RowCount = 5,
+            ColumnCount = 1,
+            GrowStyle = TableLayoutPanelGrowStyle.FixedSize,
+        };
+        _masterLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 85F));
+        _masterLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 60F));
+        _masterLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 15F));
+        _masterLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        _masterLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 65F));
 
-        var fileBtn = new ToolStripDropDownButton("File");
-        fileBtn.DropDownItems.Add("Exit", null, (_, _) => Close());
-        ribbon.Items.Add(fileBtn);
-
-        var wsLabel = new ToolStripLabel("  Workspace:");
-        ribbon.Items.Add(wsLabel);
-
-        _wsCombo = new ToolStripComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 220, Font = new Font("Segoe UI", 11F) };
+        // ── Row 0: Top menu ──
+        var topMenuPanel = new Panel { Dock = DockStyle.Fill };
+        var topFlow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            Padding = new Padding(8, 15, 0, 0),
+        };
+        var fileBtn = new Button { Text = "File", Font = new Font("Segoe UI", 11F), Height = 40, FlatStyle = FlatStyle.System, AutoSize = true, Padding = new Padding(8, 0, 8, 0) };
+        fileBtn.Click += (_, _) => Close();
+        topFlow.Controls.Add(fileBtn);
+        topFlow.Controls.Add(new Label { Text = "  Workspace:", Font = new Font("Segoe UI", 11F), AutoSize = true, TextAlign = ContentAlignment.MiddleLeft });
+        _wsCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 220, Font = new Font("Segoe UI", 11F), FlatStyle = FlatStyle.System };
         _wsCombo.SelectedIndexChanged += (_, _) => LoadProfile();
-        ribbon.Items.Add(_wsCombo);
-
-        ribbon.Items.Add(new ToolStripSeparator());
-
-        var btn2 = new ToolStripButton("2 Pane") { Font = new Font("Segoe UI", 11F), Padding = new Padding(8, 4, 8, 4) };
+        topFlow.Controls.Add(_wsCombo);
+        var btn2 = new Button { Text = "2 Pane", Font = new Font("Segoe UI", 11F), Height = 40, FlatStyle = FlatStyle.System, AutoSize = true, Padding = new Padding(10, 0, 10, 0) };
         btn2.Click += (_, _) => SetPaneCount(2);
-        ribbon.Items.Add(btn2);
-
-        var btn4 = new ToolStripButton("4 Pane") { Font = new Font("Segoe UI", 11F), Padding = new Padding(8, 4, 8, 4) };
+        topFlow.Controls.Add(btn2);
+        var btn4 = new Button { Text = "4 Pane", Font = new Font("Segoe UI", 11F), Height = 40, FlatStyle = FlatStyle.System, AutoSize = true, Padding = new Padding(10, 0, 10, 0) };
         btn4.Click += (_, _) => SetPaneCount(4);
-        ribbon.Items.Add(btn4);
+        topFlow.Controls.Add(btn4);
+        topMenuPanel.Controls.Add(topFlow);
+        _masterLayout.Controls.Add(topMenuPanel, 0, 0);
 
-        // ── Spacer (blank gap before content) ──
-        var spacer = new Panel { Height = 30, Dock = DockStyle.Top, BackColor = SystemColors.Control };
-        Controls.Add(spacer);
+        // ── Row 1: Address bar ──
+        var addressPanel = new Panel { Dock = DockStyle.Fill };
+        _addressLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            Text = "  \uD83D\uDCC1  ",
+            Font = new Font("Segoe UI", 11F),
+            TextAlign = ContentAlignment.MiddleLeft,
+            Padding = new Padding(10, 0, 0, 0),
+        };
+        addressPanel.Controls.Add(_addressLabel);
+        _masterLayout.Controls.Add(addressPanel, 0, 1);
 
-        // ── Address Bar (taller) ──
-        var addressBar = new ToolStrip { AutoSize = false, Height = 50, Font = new Font("Segoe UI", 11F) };
-        _addressLabel = new ToolStripLabel("  \uD83D\uDCC1  ");
-        addressBar.Items.Add(_addressLabel);
-        Controls.Add(addressBar);
+        // ── Row 2: Gap (visible separator) ──
+        var gapPanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.Gainsboro };
+        _masterLayout.Controls.Add(gapPanel, 0, 2);
 
-        Controls.Add(ribbon);
+        // ── Row 3: Workspace (holds _splitV) ──
+        _workspacePanel = new Panel { Dock = DockStyle.Fill };
+        _masterLayout.Controls.Add(_workspacePanel, 0, 3);
+
+        // ── Row 4: Status bar ──
+        var statusPanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.WhiteSmoke, Padding = new Padding(8, 6, 8, 6), Margin = Padding.Empty };
+        _statusLabel = new Label
+        {
+            Text = "Ready",
+            AutoSize = true,
+            Dock = DockStyle.Left,
+            Font = new Font("Segoe UI", 10F),
+            TextAlign = ContentAlignment.MiddleLeft,
+        };
+        statusPanel.Controls.Add(_statusLabel);
+        _masterLayout.Controls.Add(statusPanel, 0, 4);
+
+        // ── Add master layout to form ──
+        Controls.Add(_masterLayout);
 
         RebuildLayout();
         _afterInit = true;
@@ -124,6 +161,44 @@ public partial class Form1 : Form
                 RestoreSplitterPositions();
                 _activePaneIndex = 0;
                 SetActivePane(0);
+
+                // Re-constrain ExplorerBrowser native HWND to parent bounds
+                for (var pi = 0; pi < 4; pi++)
+                {
+                    if (!_panes[pi].Visible) continue;
+                    var b = _panes[pi].Browser;
+                    if (b is null || !b.IsHandleCreated || b.Parent is null) continue;
+                    b.Location = new Point(0, 0);
+                    b.Size = b.Parent.ClientSize;
+                    b.Refresh();
+                }
+
+                // Capture panel references for diagnostics (closure-safe)
+                var r0 = _masterLayout.GetControlFromPosition(0, 0);
+                var r1 = _masterLayout.GetControlFromPosition(0, 1);
+                var r2 = _masterLayout.GetControlFromPosition(0, 2);
+                var r3 = _masterLayout.GetControlFromPosition(0, 3);
+                var r4 = _masterLayout.GetControlFromPosition(0, 4);
+                var diag = $"--- Layout Bounds ---{Environment.NewLine}masterLayout: {_masterLayout.Bounds}{Environment.NewLine}Row 0 menu:    T={r0?.Top} B={r0?.Bottom} H={r0?.Height}{Environment.NewLine}Row 1 address: T={r1?.Top} B={r1?.Bottom} H={r1?.Height}{Environment.NewLine}Row 2 gap:     T={r2?.Top} B={r2?.Bottom} H={r2?.Height}{Environment.NewLine}Row 3 workspace: T={_workspacePanel.Top} B={_workspacePanel.Bottom} H={_workspacePanel.Height}{Environment.NewLine}  _splitV (rel): T={_splitV?.Top} B={_splitV?.Bottom} H={_splitV?.Height}{Environment.NewLine}  _splitV (abs): T={_masterLayout.Top + _workspacePanel.Top + (_splitV?.Top ?? 0)}{Environment.NewLine}Row 4 status: T={r4?.Top} B={r4?.Bottom} H={r4?.Height}{Environment.NewLine}Form client: {ClientSize}";
+                for (var pi = 0; pi < 4; pi++)
+                {
+                    if (!_panes[pi].Visible) continue;
+                    var pc = _panes[pi];
+                    diag += $"{Environment.NewLine}Pane[{pi}] Ctrls={pc.Controls.Count} T={pc.Top} B={pc.Bottom} H={pc.Height}";
+                    if (pc.Controls.Count > 0)
+                    {
+                        var sc = pc.Controls[0];
+                        diag += $"  [0]={sc.GetType().Name} T={sc.Top} B={sc.Bottom}";
+                        if (sc is SplitContainer s)
+                        {
+                            diag += $"  P1.ctrls={s.Panel1.Controls.Count} P2.ctrls={s.Panel2.Controls.Count}";
+                            if (s.Panel1.Controls.Count > 0) diag += $"  P1[0]={s.Panel1.Controls[0].GetType().Name}";
+                            if (s.Panel2.Controls.Count > 0) diag += $"  P2[0]={s.Panel2.Controls[0].GetType().Name}";
+                        }
+                    }
+                }
+                try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "explorer_layout_diag.txt"), diag); } catch { }
+                Debug.WriteLine(diag);
             });
         };
 
@@ -232,7 +307,7 @@ public partial class Form1 : Form
         {
             _splitV.Panel1.Controls.Clear();
             _splitV.Panel2.Controls.Clear();
-            Controls.Remove(_splitV);
+            _workspacePanel.Controls.Remove(_splitV);
             _splitV.Dispose();
             _splitV = null;
         }
@@ -240,7 +315,6 @@ public partial class Form1 : Form
         {
             _splitH1.Panel1.Controls.Clear();
             _splitH1.Panel2.Controls.Clear();
-            Controls.Remove(_splitH1);
             _splitH1.Dispose();
             _splitH1 = null;
         }
@@ -248,7 +322,6 @@ public partial class Form1 : Form
         {
             _splitH2.Panel1.Controls.Clear();
             _splitH2.Panel2.Controls.Clear();
-            Controls.Remove(_splitH2);
             _splitH2.Dispose();
             _splitH2 = null;
         }
@@ -259,8 +332,7 @@ public partial class Form1 : Form
             _splitV.SplitterMoved += (_, _) => _profiles.SplitterV = _splitV.SplitterDistance;
             _splitV.Panel1.Controls.Add(_wrapperPanels[0]);
             _splitV.Panel2.Controls.Add(_wrapperPanels[1]);
-            Controls.Add(_splitV);
-            _splitV.BringToFront();
+            _workspacePanel.Controls.Add(_splitV);
             if (_afterInit) ApplySplitterDefaults();
         }
         else
@@ -280,8 +352,7 @@ public partial class Form1 : Form
 
             _splitV.Panel1.Controls.Add(_splitH1);
             _splitV.Panel2.Controls.Add(_splitH2);
-            Controls.Add(_splitV);
-            _splitV.BringToFront();
+            _workspacePanel.Controls.Add(_splitV);
             if (_afterInit) ApplySplitterDefaults();
         }
     }
