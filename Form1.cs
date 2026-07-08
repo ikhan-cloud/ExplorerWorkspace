@@ -17,6 +17,7 @@ public partial class Form1 : Form
     private bool _afterInit;
     private readonly ToolStripComboBox _wsCombo;
     private readonly WorkspaceProfiles _profiles;
+    private Button? _btnBack;
 
     public Form1()
     {
@@ -64,6 +65,7 @@ public partial class Form1 : Form
         _panes[0].Dock = DockStyle.Fill;
         _wrapper0.Controls.Add(BuildLeftToolbar());
         _wrapper0.Controls.Add(_panes[0]);
+        _panes[0].Browser.Navigated += (_, _) => UpdateLeftToolbar();
 
         // Create initial layout (safe — no SplitterDistance or PanelMinSize)
         RebuildLayout();
@@ -103,10 +105,18 @@ public partial class Form1 : Form
 
     // ── Left pane toolbar ──
 
-    private static Panel BuildLeftToolbar()
+    private void UpdateLeftToolbar()
+    {
+        if (_btnBack != null)
+            _btnBack.Enabled = _panes[0].Browser.History.CanNavigateBackward;
+    }
+
+    private Panel BuildLeftToolbar()
     {
         var font = new Font("Segoe UI", 11F);
-        var btnBack = new Button { Text = "\u25C0", Width = 28, Height = 26, Font = font, FlatStyle = FlatStyle.Flat, Enabled = false, TabStop = false };
+        _btnBack = new Button { Text = "\u25C0", Width = 28, Height = 26, Font = font, FlatStyle = FlatStyle.Flat, Enabled = false, TabStop = false };
+        _btnBack.Click += (_, _) => _panes[0].Browser.NavigateBack();
+
         var btnForward = new Button { Text = "\u25B6", Width = 28, Height = 26, Font = font, FlatStyle = FlatStyle.Flat, Enabled = false, TabStop = false };
         var btnUp = new Button { Text = "\u25B2", Width = 28, Height = 26, Font = font, FlatStyle = FlatStyle.Flat, Enabled = false, TabStop = false };
         var btnRefresh = new Button { Text = "\u21BB", Width = 28, Height = 26, Font = font, FlatStyle = FlatStyle.Flat, Enabled = false, TabStop = false };
@@ -119,7 +129,7 @@ public partial class Form1 : Form
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = false,
         };
-        flow.Controls.AddRange(new Control[] { btnBack, btnForward, btnUp, btnRefresh });
+        flow.Controls.AddRange(new Control[] { _btnBack, btnForward, btnUp, btnRefresh });
 
         return new Panel { Height = 28, Dock = DockStyle.Top, Controls = { flow } };
     }
